@@ -43,6 +43,18 @@ dependencies {
     jmhImplementation(project(":tools:schedulers"))
 }
 
+// Hybrid post-quantum QUIC key exchange in the tests, when they run on Java 21+ (agent15-pqc targets 21; on an older JVM
+// its classes fail to load and break every QUIC handshake). It is not a dependency of the library, which targets 11.
+// Not transitive: core agent15 already comes, under its older coordinates, with the QUIC fork.
+if (JavaVersion.current() >= JavaVersion.VERSION_21) {
+    dependencies {
+        testRuntimeOnly("com.github.Peergos.agent15:agent15-pqc:051f70a8c4") { isTransitive = false }
+    }
+    configurations.testRuntimeClasspath {
+        attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21) }
+    }
+}
+
 protobuf {
     protoc {
         artifact = "com.google.protobuf:protoc"

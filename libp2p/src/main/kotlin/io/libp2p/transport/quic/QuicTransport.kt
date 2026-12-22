@@ -192,6 +192,21 @@ class QuicTransport(
     companion object {
         private val CLIENT_CERT_LIFETIME: Duration = Duration.ofDays(1)
 
+        private val HYBRID_GROUPS = arrayOf("X25519MLKEM768", "X25519", "P-256", "P-384")
+
+        /**
+         * The client's TLS groups: the post-quantum hybrid first, with X25519 shared alongside so a peer without
+         * ML-KEM needs no retry, when agent15-pqc is on the class path and the JDK has ML-KEM; else kwik's defaults.
+         */
+        internal val CLIENT_GROUPS: Array<String>? by lazy {
+            try {
+                QuicSslContextBuilder.forClient().option(BoringSSLContextOption.GROUPS, HYBRID_GROUPS).build()
+                HYBRID_GROUPS
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+        }
+
         @JvmStatic
         @JvmOverloads
         fun Ed25519(k: PrivKey, p: List<ProtocolBinding<*>>, config: QuicConfig = QuicConfig()): QuicTransport {
@@ -548,7 +563,9 @@ class QuicTransport(
     fun quicSslContext(isClient: Boolean, trustManager: Libp2pTrustManager): QuicSslContext {
         return (
             if (isClient) {
-                QuicSslContextBuilder.forClient().keyManager(clientKeyManagerFactory(), null)
+                val builder = QuicSslContextBuilder.forClient().keyManager(clientKeyManagerFactory(), null)
+                CLIENT_GROUPS?.let { builder.option(BoringSSLContextOption.GROUPS, it) }
+                builder
             } else {
                 val connectionKeys = if (certAlgorithm == "ECDSA") generateEcdsaKeyPair() else generateEd25519KeyPair()
                 val cert = buildCert(localKey, connectionKeys.first)
